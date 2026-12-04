@@ -125,11 +125,11 @@ Do not edit the units in the base directly to customize a single environment —
 
 - To change chart values or the chart version for everyone, run `cub helm upgrade` (below). The change lands in the base and flows to deployments through promotion.
 - To change how the rendered configuration behaves for everyone, edit the base units — with `cub unit edit` or a [function](https://docs.confighub.com/guide/functions/) — then promote.
-- To change one deployment only, edit that deployment's units, with `--protect` to keep the value: it records the paths the change writes as the deployment's own, so a later promotion from the base leaves them alone. Without it, a later change the base makes to the same field overwrites the edit.
+- To change one deployment only, edit that deployment's units, with `--guard Override=Upstream` to keep the value: the [`Override` guard](https://docs.confighub.com/guide/variants/#protecting-a-variants-own-values) marks the paths the change writes as the deployment's own, so a later promotion from the base leaves them alone and reports the base's change to them as a conflict. Without it, a later change the base makes to the same field overwrites the edit.
 
 ```bash
 cub function set --variant podinfo/dev --resource Deployment/podinfo \
-    --protect set-replicas 3
+    --guard Override=Upstream set-replicas 3
 ```
 
 Changes reach deployments only when you promote, and go live only when you release:
