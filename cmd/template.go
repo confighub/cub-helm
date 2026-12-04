@@ -21,8 +21,8 @@ rendered YAML itself, use 'helm template'.
 
 Examples:
 ` + "```" + `
-  # Preview installing a chart as component "cubbychat"
-  cub helm template cubbychat oci://ghcr.io/confighub/charts/cubbychat
+  # Preview installing a chart as component "podinfo"
+  cub helm template podinfo oci://ghcr.io/stefanprodan/charts/podinfo --version 6.9.0
 ` + "```" + `
 `,
 		Args:          cobra.ExactArgs(2),

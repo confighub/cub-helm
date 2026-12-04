@@ -40,8 +40,8 @@ component defaults to the release name.
 
 Every rendered resource becomes its own unit. A workload's unit is named after
 it, and any other resource's after its name and kind, with the component name
-dropped from the front: in component "cubbychat", Deployment cubbychat-backend
-becomes unit "backend" and its Service "backend-service". Each unit records the
+dropped from the front: in component "web", the podinfo chart's Deployment
+web-podinfo becomes unit "podinfo" and its Service "podinfo-service". Each unit records the
 chart template it came from in its UploadFile annotation. A component can hold
 several releases; each owns the units it wrote, so installing or upgrading one
 never changes another's.
@@ -59,11 +59,11 @@ charts that depend on cluster access are out of scope.
 
 Examples:
 ` + "```" + `
-  # Install a chart as component "cubbychat" (spaces cubbychat-helm and cubbychat-base)
-  cub helm install cubbychat oci://ghcr.io/confighub/charts/cubbychat
+  # Install a chart as component "podinfo" (spaces podinfo-helm and podinfo-base)
+  cub helm install podinfo oci://ghcr.io/stefanprodan/charts/podinfo --version 6.9.0
 
   # Add a second chart to the same component
-  cub helm install --component cubbychat --namespace cubbychat pg oci://registry-1.docker.io/bitnamicharts/postgresql
+  cub helm install --component podinfo --namespace podinfo pg oci://registry-1.docker.io/bitnamicharts/postgresql
 
   # Explicit namespace and a synthesized Namespace unit
   cub helm install --namespace cert-manager --create-namespace cert-manager jetstack/cert-manager --version v1.17.1

@@ -1,6 +1,6 @@
 # Using Helm Charts with ConfigHub
 
-`cub helm` installs a Helm chart as a ConfigHub [component](https://docs.confighub.com/background/concepts/component/). The chart is rendered on your machine and the rendered output becomes the component's [base](https://docs.confighub.com/background/concepts/base/) — the shared configuration that [deployments](https://docs.confighub.com/background/concepts/variant/) are created from. From there you work with the chart's output the ConfigHub way: full revision history, review before release, and changes that flow from the base out to each place the component runs.
+`cub helm` installs a Helm chart as a ConfigHub [component](https://docs.confighub.com/background/entities/component/). The chart is rendered on your machine and the rendered output becomes the component's [base](https://docs.confighub.com/background/concepts/base/) — the shared configuration that [deployments](https://docs.confighub.com/background/concepts/variant/) are created from. From there you work with the chart's output the ConfigHub way: full revision history, review before release, and changes that flow from the base out to each place the component runs.
 
 `cub helm` is distributed as a ConfigHub CLI plugin. Install it once with:
 
@@ -23,10 +23,10 @@ cub helm install <release-name> <chart-ref>
 The chart reference may be an `oci://` reference, a local chart directory, or a chart name resolved against `--repo`. For example:
 
 ```bash
-cub helm install cubbychat oci://ghcr.io/confighub/charts/cubbychat
+cub helm install podinfo oci://ghcr.io/stefanprodan/charts/podinfo --version 6.9.0
 ```
 
-This creates the `cubbychat` component, if it does not exist yet, and two [spaces](https://docs.confighub.com/background/entities/space/):
+This creates the `podinfo` component, if it does not exist yet, and two [spaces](https://docs.confighub.com/background/entities/space/):
 
 - `<component>-base` — the base: the rendered [units](https://docs.confighub.com/background/entities/unit/), one per resource. It is a variant of the component, which it names in its `ComponentID`, with the `Variant` label `base`. It has no [target](https://docs.confighub.com/background/entities/target/); it exists to create deployments from.
 - `<component>-helm` — the record of where the base came from: a `HelmSource` unit per release, holding the chart reference, version, and values. Upgrades regenerate the base from this record. It is found by its name and is not a variant of the component, since there is nothing in it to promote or release.
@@ -38,29 +38,28 @@ The component defaults to the release name; pass `--component` to install into a
 The component's variants are the spaces that name it. List them, or draw them as a tree:
 
 ```bash
-cub space list --component cubbychat
-cub component tree cubbychat
+cub space list --component podinfo
+cub component tree podinfo
 ```
 
 The rendered chart is uploaded into the base, which holds one unit per resource:
 
 ```bash
-cub unit list --space cubbychat-base
+cub unit list --space podinfo-base
 ```
 
-A workload's unit is named after the workload, and any other resource's unit after its name and kind. A leading `<component>-` is dropped from the name, so Helm's usual `<release>-<name>` names read as their short form when the release and the component share a name:
+A workload's unit is named after the workload, and any other resource's unit after its name and kind, so podinfo's Deployment and Service, both named `podinfo`, become the units `podinfo` and `podinfo-service`. A leading `<component>-` is dropped from the name, so Helm's usual `<release>-<name>` names read as their short form when the release and the component share a name. Installed as release `web`, podinfo names both resources `web-podinfo`:
 
 | Resource | Unit slug |
 | --- | --- |
-| Deployment `cubbychat-backend` | `backend` |
-| Service `cubbychat-backend` | `backend-service` |
-| Role `cubbychat-reader` | `reader-role` |
+| Deployment `web-podinfo` | `podinfo` |
+| Service `web-podinfo` | `podinfo-service` |
 | CustomResourceDefinition `widgets.example.com` | `widgets.example.com-crd` |
 
-Each unit is ordinary Kubernetes YAML. It records the chart template it came from in its `UploadFile` annotation, such as `cubbychat/charts/postgres/templates/statefulset.yaml`, and carries labels (`HelmChart`, `HelmRelease`, chart version, app version) tracing it back to the chart. Inspect one:
+Each unit is ordinary Kubernetes YAML. It records the chart template it came from in its `UploadFile` annotation, such as `podinfo/templates/deployment.yaml`, and carries labels (`HelmChart`, `HelmRelease`, chart version, app version) tracing it back to the chart. Inspect one:
 
 ```bash
-cub unit data --space cubbychat-base backend
+cub unit data --space podinfo-base podinfo
 ```
 
 ## Values
@@ -108,14 +107,14 @@ The same boundary applies to `lookup` (returns empty) and `.Capabilities` (Helm 
 The base is not deployed directly. A deployment is a [variant](https://docs.confighub.com/background/concepts/variant/) of the component, created from the base and pointed at a target:
 
 ```bash
-cub variant create dev cubbychat/base \
+cub variant create dev podinfo/base \
     --target dev-cluster/oci
 ```
 
-A variant is named `<component>/<variant>`, so this creates `cubbychat/dev`, stored in the space `cubbychat-dev`. `--target` makes it a deployment of that target: its units are released to it. Nothing runs until you publish a [Release](https://docs.confighub.com/background/entities/release/), an immutable bundle of the deployment's configuration that the GitOps operator in the cluster, Argo CD or Flux, pulls:
+A variant is named `<component>/<variant>`, so this creates `podinfo/dev`, stored in the space `podinfo-dev`. `--target` makes it a deployment of that target: its units are released to it. Nothing runs until you publish a [Release](https://docs.confighub.com/background/entities/release/), an immutable bundle of the deployment's configuration that the GitOps operator in the cluster, Argo CD or Flux, pulls:
 
 ```bash
-cub release publish cubbychat/dev
+cub release publish podinfo/dev
 ```
 
 The deployment runs in the base's namespace. `cub variant create --namespace` can move it to another, but it rewrites only resource namespaces and the references to them that it knows, not the places a chart may also have written `.Release.Namespace`. To run a chart in another namespace, install it under another component with that `--namespace`. See [Creating and managing variants](https://docs.confighub.com/guide/variants/) for the full workflow, including promotion and release.
@@ -126,19 +125,19 @@ Do not edit the units in the base directly to customize a single environment —
 
 - To change chart values or the chart version for everyone, run `cub helm upgrade` (below). The change lands in the base and flows to deployments through promotion.
 - To change how the rendered configuration behaves for everyone, edit the base units — with `cub unit edit` or a [function](https://docs.confighub.com/guide/functions/) — then promote.
-- To change one deployment only, edit that deployment's units, with `--protect` to keep the value: it records the paths the change writes as the deployment's own, so a later promotion from the base leaves them alone. Without it, a later change the base makes to the same field overwrites the edit.
+- To change one deployment only, edit that deployment's units, with `--guard Override=Upstream` to keep the value: the [`Override` guard](https://docs.confighub.com/guide/variants/#protecting-a-variants-own-values) marks the paths the change writes as the deployment's own, so a later promotion from the base leaves them alone and reports the base's change to them as a conflict. Without it, a later change the base makes to the same field overwrites the edit.
 
 ```bash
-cub function set --variant cubbychat/dev --resource Deployment/cubbychat-backend \
-    --protect set-replicas 3
+cub function set --variant podinfo/dev --resource Deployment/podinfo \
+    --guard Override=Upstream set-replicas 3
 ```
 
 Changes reach deployments only when you promote, and go live only when you release:
 
 ```bash
-cub variant promote cubbychat/dev --dry-run -o mutations   # preview
-cub variant promote cubbychat/dev
-cub release publish cubbychat/dev
+cub variant promote podinfo/dev --dry-run -o mutations   # preview
+cub variant promote podinfo/dev
+cub release publish podinfo/dev
 ```
 
 ## Upgrade
@@ -147,26 +146,26 @@ cub release publish cubbychat/dev
 
 ```bash
 # Upgrade to a new chart version
-cub helm upgrade cubbychat --version 1.3.0
+cub helm upgrade podinfo --version 6.9.1
 
 # Change values (replaces the stored values)
-cub helm upgrade cubbychat --set ai.enabled=true
+cub helm upgrade podinfo --set ui.message=hello
 
 # Re-render after editing the HelmSource unit by hand
-cub helm upgrade cubbychat
+cub helm upgrade podinfo
 ```
 
 The re-rendered chart is uploaded into the base. A resource that changed is merged into its unit, so an edit made to the base in ConfigHub is kept unless the chart changed the same field. A new resource gets a new unit. A resource the chart no longer renders has its unit emptied, not deleted: the unit keeps its history and links, the next release withdraws the object, and the unit is filled again if the resource returns. Preview an upgrade with `--dry-run`. The change stops at the base; promote it into each deployment and release it when you are ready:
 
 ```bash
-cub variant promote cubbychat/dev
-cub release publish cubbychat/dev
+cub variant promote podinfo/dev
+cub release publish podinfo/dev
 ```
 
-Because the base and its deployments are versioned units, every upgrade is a reviewable revision. You can diff before promoting:
+Because the base and its deployments are versioned units, every upgrade is a reviewable revision. You can diff before promoting. A unit's first revision is empty and the install wrote the second, so this shows everything the upgrades changed since the install:
 
 ```bash
-cub unit diff backend --space cubbychat-base --from 1
+cub unit diff podinfo --space podinfo-base --from 2
 ```
 
 ## Multiple charts in one component
@@ -174,8 +173,8 @@ cub unit diff backend --space cubbychat-base --from 1
 A component can be built from more than one chart. Install additional releases into the same component with `--component`:
 
 ```bash
-cub helm install cubbychat oci://ghcr.io/confighub/charts/cubbychat
-cub helm install --component cubbychat --namespace cubbychat \
+cub helm install podinfo oci://ghcr.io/stefanprodan/charts/podinfo --version 6.9.0
+cub helm install --component podinfo --namespace podinfo \
     pg oci://registry-1.docker.io/bitnamicharts/postgresql
 ```
 
@@ -186,7 +185,7 @@ Each release's units are named from its own resources, which charts usually name
 `cub helm template` renders a chart and shows what `cub helm install` would do with it: the units it would create, and on a component that already has the release, those it would update or empty. It writes nothing, and takes the same flags as install; it is the same as `cub helm install --dry-run`. The server decides the units, so it needs a server connection.
 
 ```bash
-cub helm template cubbychat oci://ghcr.io/confighub/charts/cubbychat
+cub helm template podinfo oci://ghcr.io/stefanprodan/charts/podinfo --version 6.9.0
 ```
 
 To see the rendered YAML itself, use `helm template`.
