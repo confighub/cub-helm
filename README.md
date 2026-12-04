@@ -45,14 +45,14 @@ Run any command with `--help` for its flags, and see the
 CRDs, hooks, creating deployments, and upgrades).
 
 ```
-# Install a chart as component "cubbychat"
-cub helm install cubbychat oci://ghcr.io/confighub/charts/cubbychat
+# Install a chart as component "podinfo"
+cub helm install podinfo oci://ghcr.io/stefanprodan/charts/podinfo --version 6.9.0
 
-# Preview what install would do
-cub helm template cubbychat ./charts/cubbychat
+# Preview what installing a local chart directory would do
+cub helm template myapp ./charts/myapp
 
 # Upgrade the chart version; the change lands in the base
-cub helm upgrade cubbychat --version 1.3.0
+cub helm upgrade podinfo --version 6.9.1
 ```
 
 ## Development

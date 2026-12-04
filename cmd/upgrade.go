@@ -45,13 +45,13 @@ Changes reach deployments only via 'cub variant promote' (preview with
 Examples:
 ` + "```" + `
   # Upgrade to a new chart version
-  cub helm upgrade cubbychat --version 1.3.0
+  cub helm upgrade podinfo --version 6.9.1
 
   # Change values (replaces the stored values)
-  cub helm upgrade cubbychat -f values.yaml --set ai.enabled=true
+  cub helm upgrade podinfo -f values.yaml --set ui.message=hello
 
   # Re-render after editing the HelmSource unit by hand
-  cub helm upgrade cubbychat
+  cub helm upgrade podinfo
 ` + "```" + `
 `,
 		Args:          cobra.ExactArgs(1),
