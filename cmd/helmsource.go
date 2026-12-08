@@ -19,6 +19,17 @@ import (
 // decides which Units to create, merge, or empty; with dryRun it only reports
 // that, and nothing is written.
 func applyHelmSource(src *helmrender.HelmSource, component string, dryRun bool) error {
+	// Record the version rendered for, so a later cub-helm with another default
+	// does not change what an upgrade renders.
+	if src.Spec.KubeVersion == "" {
+		src.Spec.KubeVersion = helmrender.DefaultKubeVersion
+	}
+	kubeVersion, err := helmrender.NormalizeKubeVersion(src.Spec.KubeVersion)
+	if err != nil {
+		return err
+	}
+	src.Spec.KubeVersion = kubeVersion
+
 	chrt, err := helmrender.LoadChart(src)
 	if err != nil {
 		return err

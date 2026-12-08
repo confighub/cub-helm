@@ -6,6 +6,7 @@ import (
 
 	"helm.sh/helm/v3/pkg/chartutil"
 	"helm.sh/helm/v3/pkg/strvals"
+	k8sversion "k8s.io/apimachinery/pkg/util/version"
 	"sigs.k8s.io/yaml"
 )
 
@@ -42,6 +43,12 @@ type HelmSourceSpec struct {
 	CreateNamespace bool `json:"createNamespace,omitempty"`
 	IncludeHooks    bool `json:"includeHooks,omitempty"`
 	SkipCRDs        bool `json:"skipCRDs,omitempty"`
+	// KubeVersion is the Kubernetes version the chart is rendered for, as
+	// .Capabilities.KubeVersion, such as v1.32.0. Charts choose ports, flags and
+	// API versions by it, and with no cluster to ask, it is recorded here so every
+	// upgrade renders for the same version until it is changed. Empty means
+	// DefaultKubeVersion.
+	KubeVersion string `json:"kubeVersion,omitempty"`
 	// Values are the fully merged user-supplied values.
 	Values map[string]any `json:"values,omitempty"`
 }
@@ -106,6 +113,25 @@ func (s *HelmSource) Marshal() ([]byte, error) {
 		return nil, fmt.Errorf("failed to marshal HelmSource document: %w", err)
 	}
 	return data, nil
+}
+
+// DefaultKubeVersion is the Kubernetes version a chart is rendered for when none
+// is given: the one 'helm template' uses, that of the Kubernetes client
+// libraries it is built with, which its build stamps in (client-go v0.35.x is
+// Kubernetes v1.35). Helm's library itself defaults to v1.20, which renders
+// charts for clusters long gone: kube-prometheus-stack, for one, scrapes the
+// scheduler and controller manager on their old insecure ports. A test keeps it
+// in step with the client-go version in go.mod.
+const DefaultKubeVersion = "v1.35.0"
+
+// NormalizeKubeVersion parses a Kubernetes version as Helm does, accepting 1.32,
+// 1.32.0 or v1.32.0, and returns it as Helm writes it, v1.32.0.
+func NormalizeKubeVersion(version string) (string, error) {
+	v, err := k8sversion.ParseGeneric(version)
+	if err != nil {
+		return "", fmt.Errorf("invalid Kubernetes version %q: %w", version, err)
+	}
+	return fmt.Sprintf("v%d.%d.%d", v.Major(), v.Minor(), v.Patch()), nil
 }
 
 // MergeValues loads and merges Helm values from files and --set expressions

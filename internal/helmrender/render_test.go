@@ -1,6 +1,8 @@
 package helmrender
 
 import (
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -205,4 +207,58 @@ func TestParseHelmSourceValidation(t *testing.T) {
 	_, err = ParseHelmSource([]byte("apiVersion: confighub.com/v1alpha1\nkind: HelmSource\nmetadata:\n  name: x\nspec:\n  chart:\n    ref: oci://example/chart\n"))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "spec.release.name")
+}
+
+// A chart renders for the HelmSource's Kubernetes version, and without one for
+// the version helm template uses, not Helm's library default of v1.20.
+func TestRenderKubeVersion(t *testing.T) {
+	chrt := testChart()
+	chrt.Templates = append(chrt.Templates, &chart.File{Name: "templates/service.yaml", Data: []byte(`apiVersion: v1
+kind: Service
+metadata:
+  name: scheduler
+  annotations:
+    kube-version: {{ .Capabilities.KubeVersion.Version }}
+spec:
+  ports:
+  - port: {{ if semverCompare ">=1.22-0" .Capabilities.KubeVersion.Version }}10259{{ else }}10251{{ end }}
+`)})
+
+	src := testSource()
+	result, err := Render(chrt, src)
+	require.NoError(t, err)
+	svc := filesByPath(result)["testchart/templates/service.yaml"]
+	assert.Contains(t, svc, "kube-version: "+DefaultKubeVersion)
+	assert.Contains(t, svc, "port: 10259")
+
+	src.Spec.KubeVersion = "v1.21.0"
+	result, err = Render(chrt, src)
+	require.NoError(t, err)
+	svc = filesByPath(result)["testchart/templates/service.yaml"]
+	assert.Contains(t, svc, "kube-version: v1.21.0")
+	assert.Contains(t, svc, "port: 10251")
+
+	src.Spec.KubeVersion = "not-a-version"
+	_, err = Render(chrt, src)
+	assert.ErrorContains(t, err, `invalid Kubernetes version "not-a-version"`)
+}
+
+// The default is the Kubernetes version of the client-go cub-helm is built with,
+// as the helm binary's build makes it: bump it with client-go.
+func TestDefaultKubeVersionIsThatOfTheKubernetesLibraries(t *testing.T) {
+	goMod, err := os.ReadFile("../../go.mod")
+	require.NoError(t, err)
+	m := regexp.MustCompile(`(?m)^\s*k8s\.io/client-go v0\.([0-9]+)\.`).FindSubmatch(goMod)
+	require.NotNil(t, m, "go.mod requires k8s.io/client-go")
+	assert.Equal(t, "v1."+string(m[1])+".0", DefaultKubeVersion)
+}
+
+func TestNormalizeKubeVersion(t *testing.T) {
+	for _, in := range []string{"1.32", "1.32.0", "v1.32.0"} {
+		got, err := NormalizeKubeVersion(in)
+		require.NoError(t, err, in)
+		assert.Equal(t, "v1.32.0", got, in)
+	}
+	_, err := NormalizeKubeVersion("latest")
+	assert.Error(t, err)
 }

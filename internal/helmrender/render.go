@@ -1,7 +1,8 @@
 // Package helmrender renders a Helm chart on the client, as `helm template`
 // does, into the files an upload sends: one per chart template, keyed by its
-// path in the chart. It never contacts a cluster: lookup returns nothing and
-// capabilities are Helm's defaults.
+// path in the chart. It never contacts a cluster: lookup returns nothing, the
+// Kubernetes version is the HelmSource's, and the API versions are Helm's
+// defaults.
 package helmrender
 
 import (
@@ -109,7 +110,17 @@ func Render(chrt *chart.Chart, src *HelmSource) (*Result, error) {
 		Revision:  1,
 		IsInstall: true,
 	}
-	valuesToRender, err := chartutil.ToRenderValues(chrt, values, releaseOptions, chartutil.DefaultCapabilities)
+	caps := chartutil.DefaultCapabilities.Copy()
+	kubeVersion := src.Spec.KubeVersion
+	if kubeVersion == "" {
+		kubeVersion = DefaultKubeVersion
+	}
+	kv, err := chartutil.ParseKubeVersion(kubeVersion)
+	if err != nil {
+		return nil, fmt.Errorf("invalid Kubernetes version %q: %w", kubeVersion, err)
+	}
+	caps.KubeVersion = *kv
+	valuesToRender, err := chartutil.ToRenderValues(chrt, values, releaseOptions, caps)
 	if err != nil {
 		return nil, fmt.Errorf("failed to prepare render values: %w", err)
 	}

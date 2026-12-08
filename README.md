@@ -9,9 +9,10 @@ values, and options are recorded as a `HelmSource` unit in the component's helm
 source space (`<component>-helm`), which is the source of truth for upgrades.
 
 Rendering never contacts a cluster: hooks are dropped unless `--include-hooks`
-is set, the `lookup` template function returns nothing, and capabilities are
-Helm's defaults. Charts that depend on those are out of scope; charts that
-render cleanly client-side work fully.
+is set, the `lookup` template function returns nothing, the API versions are
+Helm's defaults, and the Kubernetes version is the one `--kube-version` gives,
+recorded in the `HelmSource`. Charts that depend on cluster access are out of
+scope; charts that render cleanly client-side work fully.
 
 Deployments are created from the base with `cub variant create` and updated
 with `cub variant promote`; helm commands never touch them.
