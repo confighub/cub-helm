@@ -19,6 +19,7 @@ func newUpgradeCmd() *cobra.Command {
 		repo            string
 		includeHooks    bool
 		skipCRDs        bool
+		kubeVersion     string
 		dryRun          bool
 	}
 
@@ -108,6 +109,9 @@ Examples:
 			if cmd.Flags().Changed("skip-crds") {
 				src.Spec.SkipCRDs = args.skipCRDs
 			}
+			if cmd.Flags().Changed("kube-version") {
+				src.Spec.KubeVersion = args.kubeVersion
+			}
 			if len(args.valuesFiles) > 0 || len(args.set) > 0 {
 				values, err := helmrender.MergeValues(args.valuesFiles, args.set)
 				if err != nil {
@@ -130,6 +134,7 @@ Examples:
 	f.StringVar(&args.repo, "repo", "", "change the chart repository URL")
 	f.BoolVar(&args.includeHooks, "include-hooks", false, "change whether helm.sh/hook manifests are kept as plain resources")
 	f.BoolVar(&args.skipCRDs, "skip-crds", false, "change whether crds/ directories are skipped")
+	f.StringVar(&args.kubeVersion, "kube-version", "", "change the Kubernetes version the chart is rendered for, such as 1.32; a release installed before it was recorded is rendered for, and given, the default ("+helmrender.DefaultKubeVersion+")")
 	f.BoolVar(&args.dryRun, "dry-run", false, "report the units the upload would update, create, or empty, and write nothing")
 	f.BoolVar(&quiet, "quiet", false, "no per-unit output")
 

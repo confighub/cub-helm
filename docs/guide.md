@@ -12,7 +12,7 @@ cub plugin install confighub/cub-helm
 
 `cub helm install` renders the chart client-side, the same way `helm template` does — no Tiller, no Helm server, no cluster contact. What you see in ConfigHub is exactly the rendered Kubernetes YAML.
 
-Because rendering never reaches a cluster, charts that depend on cluster access are out of scope: the `lookup` template function returns nothing, `.Capabilities` reflects Helm's defaults rather than a real cluster, and lifecycle hooks are dropped (see [Hooks and limitations](#hooks-and-limitations)). Simple, hook-free application charts — which is most of them — render fully. If a chart depends on those cluster-side behaviors for correctness, use a different delivery path.
+Because rendering never reaches a cluster, charts that depend on cluster access are out of scope: the `lookup` template function returns nothing, `.Capabilities` reflects Helm's defaults and the Kubernetes version you give rather than a real cluster, and lifecycle hooks are dropped (see [Hooks and limitations](#hooks-and-limitations)). Simple, hook-free application charts — which is most of them — render fully. If a chart depends on those cluster-side behaviors for correctness, use a different delivery path.
 
 ## Install a chart
 
@@ -100,7 +100,18 @@ Dropped hook manifest: Job db-init (helm.sh/hook: pre-install) from mychart/temp
 
 `--include-hooks` keeps them as plain resources for the occasional chart where the hook objects are harmless or wanted. There is no way to run Helm's hook lifecycle from ConfigHub — that is a deliberate consequence of rendering without a cluster.
 
-The same boundary applies to `lookup` (returns empty) and `.Capabilities` (Helm defaults). A chart that relies on any of these for correct output is out of scope for `cub helm`.
+The same boundary applies to `lookup` (returns empty) and `.Capabilities.APIVersions` (Helm's defaults). A chart that relies on any of these for correct output is out of scope for `cub helm`.
+
+### Kubernetes version
+
+Charts choose ports, flags and API versions by `.Capabilities.KubeVersion`. kube-prometheus-stack, for one, scrapes the scheduler and controller manager on their secure ports only from Kubernetes 1.22. With no cluster to ask, `cub helm` renders for the version `--kube-version` gives, as `helm template --kube-version` does; without it, for the version `helm template` uses by default, that of the Kubernetes libraries it is built with. Give your clusters' version:
+
+```bash
+cub helm install kps kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts \
+  --namespace monitoring --kube-version 1.32
+```
+
+The version is recorded in the `HelmSource` as `spec.kubeVersion`, so every upgrade renders for the same version, whatever version of `cub helm` runs it, until `cub helm upgrade --kube-version` changes it. A release installed before the version was recorded is rendered for the default on its next upgrade, which records it.
 
 ## Create a deployment
 
@@ -150,6 +161,9 @@ cub helm upgrade podinfo --version 6.9.1
 
 # Change values (replaces the stored values)
 cub helm upgrade podinfo --set ui.message=hello
+
+# Render for a newer Kubernetes, after upgrading the clusters
+cub helm upgrade podinfo --kube-version 1.33
 
 # Re-render after editing the HelmSource unit by hand
 cub helm upgrade podinfo

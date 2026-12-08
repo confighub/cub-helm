@@ -17,6 +17,7 @@ type installArgs struct {
 	repo            string
 	includeHooks    bool
 	skipCRDs        bool
+	kubeVersion     string
 	dryRun          bool
 }
 
@@ -54,8 +55,13 @@ that --namespace.
 
 Hook manifests are dropped by default because Helm's hook lifecycle cannot run
 without Helm; --include-hooks keeps them as plain resources. The lookup
-template function returns nothing and capabilities are Helm's defaults —
+template function returns nothing and the API versions are Helm's defaults —
 charts that depend on cluster access are out of scope.
+
+With no cluster to ask, the chart is rendered for the Kubernetes version
+--kube-version gives, or by default the one 'helm template' uses. Charts choose
+ports, flags and API versions by it, so give your clusters' version. It is
+recorded in the HelmSource, and upgrades render for it until it is changed.
 
 Examples:
 ` + "```" + `
@@ -64,6 +70,9 @@ Examples:
 
   # Add a second chart to the same component
   cub helm install --component podinfo --namespace podinfo pg oci://registry-1.docker.io/bitnamicharts/postgresql
+
+  # Render for the clusters' Kubernetes version
+  cub helm install kps kube-prometheus-stack --repo https://prometheus-community.github.io/helm-charts --namespace monitoring --kube-version 1.32
 
   # Explicit namespace and a synthesized Namespace unit
   cub helm install --namespace cert-manager --create-namespace cert-manager jetstack/cert-manager --version v1.17.1
@@ -95,6 +104,7 @@ func addInstallFlags(cmd *cobra.Command, args *installArgs) {
 	f.StringVar(&args.repo, "repo", "", "chart repository URL to resolve a bare chart name against")
 	f.BoolVar(&args.includeHooks, "include-hooks", false, "keep helm.sh/hook manifests as plain resources instead of dropping them")
 	f.BoolVar(&args.skipCRDs, "skip-crds", false, "do not upload the chart's crds/ directories (mirrors 'helm install --skip-crds')")
+	f.StringVar(&args.kubeVersion, "kube-version", "", "Kubernetes version to render the chart for, such as 1.32, as 'helm template --kube-version' (default: the one 'helm template' uses, "+helmrender.DefaultKubeVersion+")")
 	f.BoolVar(&quiet, "quiet", false, "no per-unit output")
 }
 
@@ -132,6 +142,7 @@ func runInstall(args *installArgs, releaseName, chartRef string, dryRun bool) er
 			CreateNamespace: args.createNamespace,
 			IncludeHooks:    args.includeHooks,
 			SkipCRDs:        args.skipCRDs,
+			KubeVersion:     args.kubeVersion,
 			Values:          values,
 		},
 	}
